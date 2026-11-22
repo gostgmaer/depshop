@@ -49,18 +49,27 @@ the IAM (here `http://localhost:3100`, since port 3000 is taken locally):
 `PORT=3100 pnpm --filter @dealmind/web dev`. Optional
 dev-only admin UIs (pgAdmin, RedisInsight): `pnpm infra:tools`.
 
-**Local backend in Docker** (what this machine uses): the production images run in
-development mode with their own PostgreSQL and Redis, the API on `127.0.0.1:4000`, and the
-Next.js dev server on the host:
+**Whole stack in Docker, one command** (production images; what this machine uses):
 
 ```bash
-docker build -f infrastructure/docker/production/node.Dockerfile --target migrate -t local/dealmind-migrate:local .
-docker build -f infrastructure/docker/production/node.Dockerfile --target api     -t local/dealmind-api:local .
-docker build -f infrastructure/docker/production/node.Dockerfile --target worker  -t local/dealmind-worker:local .
-docker build -f infrastructure/docker/production/agent.Dockerfile                 -t local/dealmind-agent:local .
-docker compose -f infrastructure/docker/local/docker-compose.yml --project-directory . -p dealmind-local up -d
-cd apps/web && API_INTERNAL_URL=http://127.0.0.1:4000 npx next dev -p 3100 -H localhost
+pnpm local:deploy                 # = bash scripts/local/deploy.sh: build every image, migrate, start, health-check
+bash scripts/local/deploy.sh --only web,api   # rebuild and restart just these
+bash scripts/local/deploy.sh --skip-build     # start with the images already built
+pnpm local:status | pnpm local:logs [service] | pnpm local:stop
 ```
+
+It builds web, api, worker, migrate and agent from `infrastructure/docker/production/*.Dockerfile`
+and starts them with their own PostgreSQL and Redis. Web: `http://localhost:3100`
+(`NODE_ENV=production`). API: `127.0.0.1:4000`. **Every variable in `.env` is passed to the
+services** (`--env-file FILE` to use another file). Inside Docker, the service addresses, ports
+and `NODE_ENV` are set by the compose file, and `127.0.0.1`/`localhost` URLs for the shared IAM,
+notification and file services become `host.docker.internal`. The backend stays in development
+mode, so the labelled mock stores and sandbox billing work. Real servers use
+`scripts/deploy/deploy.sh` instead (see `docs/production-deployment.md`). Data volumes are kept.
+
+To develop the UI with hot reload instead, stop the web container
+(`docker stop dealmind-local-web-1`) and run
+`cd apps/web && API_INTERNAL_URL=http://127.0.0.1:4000 npx next dev -p 3100 -H localhost`.
 
 Don't run `next build` or the Playwright tests while that dev server is running: they share
 `apps/web/.next` and the dev UI loses its CSS (restart it with a clean `.next`).

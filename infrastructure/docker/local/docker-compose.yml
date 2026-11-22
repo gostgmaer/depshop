@@ -1,24 +1,36 @@
-# Local backend from the production images, run in DEVELOPMENT mode, for use
-# with the Next.js dev server on the host (`pnpm --filter @dealmind/web dev`).
+# Local stack built from the PRODUCTION images: web, api, worker, agent, PostgreSQL, Redis.
 #
-#   docker compose -f infrastructure/docker/local/docker-compose.yml --project-directory . -p dealmind-local up -d
+#   One command (builds every image, then starts everything):
+#     bash scripts/local/deploy.sh            (or: pnpm local:deploy)
 #
-# - Self-contained data: its own PostgreSQL (pgvector) and Redis, in their own
-#   volumes. Your dev containers (dealmind-postgres-1, dealmind-redis-1) are untouched.
-# - Secrets come from the repository-root .env (interpolated; nothing new is stored).
-# - Uses the shared IAM running on the host (IAM_BASE_URL port 3304) via host.docker.internal.
-# - NODE_ENV=development: mock marketplaces (fictional, labelled), sandbox billing and the
-#   rules extractor are allowed; cookies are not Secure (plain http://localhost).
-# - Only the API is published (127.0.0.1:4000), plus PostgreSQL on 127.0.0.1:25432 for inspection.
+#   By hand:
+#     docker compose -f infrastructure/docker/local/docker-compose.yml --project-directory . -p dealmind-local up -d
+#
+# - Every variable in the env file (LOCAL_ENV_FILE, default the repository-root .env) is
+#   passed to the app containers through `env_file`. The `environment:` entries below win
+#   over it: they are the values that must differ inside Docker (service hostnames, ports,
+#   NODE_ENV). Add a variable to .env and it reaches the services on the next deploy.
+# - Self-contained data: its own PostgreSQL (pgvector) and Redis, in their own volumes.
+# - Uses the shared IAM / notification / file services on the host via host.docker.internal
+#   (scripts/local/deploy.sh rewrites 127.0.0.1/localhost URLs from .env to that host).
+# - web runs in NODE_ENV=production (the same image as production). The backend runs in
+#   NODE_ENV=development so the labelled mock stores, sandbox billing and the rules
+#   extractor stay allowed and cookies work on plain http://localhost.
+# - Published only on loopback: web 127.0.0.1:3100, api 127.0.0.1:4000, PostgreSQL 127.0.0.1:25432.
 
 x-host: &host
   extra_hosts:
     - "host.docker.internal:host-gateway"
 
+x-env-file: &env-file
+  env_file:
+    - path: ${LOCAL_ENV_FILE:-.env}
+      required: true
+
 x-app-env: &app-env
   NODE_ENV: development
   DEPLOY_ENV: local-docker
-  LOG_LEVEL: info
+  LOG_LEVEL: ${LOG_LEVEL:-info}
   DATABASE_URL: postgresql://${POSTGRES_USER:-dealmind}:${POSTGRES_PASSWORD:?set in .env}@postgres:5432/${POSTGRES_DB:-dealmind}?schema=public
   REDIS_URL: redis://:${REDIS_PASSWORD:?set in .env}@redis:6379
   APP_URL: ${APP_URL:-http://localhost:3100}
@@ -26,23 +38,18 @@ x-app-env: &app-env
   AGENT_SERVICE_TOKEN: ${AGENT_SERVICE_TOKEN:?set in .env}
   AGENT_USER_CONTEXT_SECRET: ${AGENT_USER_CONTEXT_SECRET:?set in .env}
   AGENT_SERVICE_URL: http://agent:8100
-  NOTIFICATION_SERVICE_URL: http://host.docker.internal:4004
-  NOTIFICATION_API_KEY: ${NOTIFICATION_API_KEY:-}
-  NOTIFICATION_TENANT_ID: ${NOTIFICATION_TENANT_ID:-}
-  CONNECTORS_ENABLE_MOCKS: "true"
-  BILLING_PROVIDER: sandbox
+  INTERNAL_API_URL: http://api:4000/internal/v1
+  API_INTERNAL_URL: http://api:4000
+  NOTIFICATION_SERVICE_URL: ${DOCKER_NOTIFICATION_SERVICE_URL:-http://host.docker.internal:4004}
+  FILE_SERVICE_URL: ${DOCKER_FILE_SERVICE_URL:-}
+  CONNECTORS_ENABLE_MOCKS: ${CONNECTORS_ENABLE_MOCKS:-true}
+  BILLING_PROVIDER: ${BILLING_PROVIDER:-sandbox}
   # Free during launch: every account gets this plan at no cost (empty = normal billing).
   LAUNCH_FREE_PLAN: ${LAUNCH_FREE_PLAN:-PRO}
   DEAL_MIN_DISCOUNT_PERCENT: ${DEAL_MIN_DISCOUNT_PERCENT:-20}
   LIVE_SEARCH_ENABLED: ${LIVE_SEARCH_ENABLED:-false}
   DEALS_FEED_ENABLED: ${DEALS_FEED_ENABLED:-true}
   DEALS_FEED_INTERVAL_MINUTES: ${DEALS_FEED_INTERVAL_MINUTES:-60}
-  # Affiliate / marketplace credentials (empty = not connected; links go out untagged).
-  AMAZON_ASSOCIATES_PARTNER_TAG: ${AMAZON_ASSOCIATES_PARTNER_TAG:-}
-  AMAZON_CREATORS_CREDENTIAL_ID: ${AMAZON_CREATORS_CREDENTIAL_ID:-}
-  AMAZON_CREATORS_CREDENTIAL_SECRET: ${AMAZON_CREATORS_CREDENTIAL_SECRET:-}
-  FLIPKART_AFFILIATE_ID: ${FLIPKART_AFFILIATE_ID:-}
-  FLIPKART_AFFILIATE_TOKEN: ${FLIPKART_AFFILIATE_TOKEN:-}
 
 services:
   postgres:
@@ -57,6 +64,7 @@ services:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 3s
       retries: 30
+    restart: unless-stopped
 
   redis:
     image: redis:7.4.2-alpine
@@ -73,6 +81,7 @@ services:
       test: ["CMD-SHELL", "REDISCLI_AUTH=$$REDIS_PASSWORD redis-cli ping | grep -q PONG"]
       interval: 3s
       retries: 30
+    restart: unless-stopped
 
   migrate:
     image: local/dealmind-migrate:local
@@ -85,7 +94,7 @@ services:
 
   api:
     image: local/dealmind-api:local
-    <<: *host
+    <<: [*host, *env-file]
     ports: ["127.0.0.1:4000:4000"]
     environment:
       <<: *app-env
@@ -93,19 +102,10 @@ services:
       PORT: "4000"
       TRUST_PROXY: loopback
       SESSION_SECRET: ${SESSION_SECRET:?set in .env}
-      ADMIN_SETUP_TOKEN: ${ADMIN_SETUP_TOKEN:-}
       TOKEN_ENCRYPTION_KEY: ${TOKEN_ENCRYPTION_KEY:?set in .env}
       COOKIE_SECURE: "false"
-      API_DOCS_ENABLED: "true"
-      CORS_ORIGINS: ${CORS_ORIGINS:-}
-      IAM_BASE_URL: http://host.docker.internal:3304/api/v1/iam
-      IAM_TENANT: ${IAM_TENANT:-}
-      IAM_JWT_ISSUER: ${IAM_JWT_ISSUER:-}
-      IAM_JWT_AUDIENCE: ${IAM_JWT_AUDIENCE:-}
-      IAM_TIMEOUT_MS: ${IAM_TIMEOUT_MS:-8000}
-      FILE_SERVICE_URL: ${FILE_SERVICE_URL:-}
-      FILE_SERVICE_HMAC_SECRET: ${FILE_SERVICE_HMAC_SECRET:-}
-      FILE_SERVICE_TENANT_ID: ${FILE_SERVICE_TENANT_ID:-}
+      API_DOCS_ENABLED: ${API_DOCS_ENABLED:-true}
+      IAM_BASE_URL: ${DOCKER_IAM_BASE_URL:-http://host.docker.internal:3304/api/v1/iam}
     depends_on:
       migrate: { condition: service_completed_successfully }
       redis: { condition: service_healthy }
@@ -113,10 +113,10 @@ services:
 
   worker:
     image: local/dealmind-worker:local
-    <<: *host
+    <<: [*host, *env-file]
     environment:
       <<: *app-env
-      SEARCH_NOTIFY_MIN_SECONDS: "30"
+      SEARCH_NOTIFY_MIN_SECONDS: ${SEARCH_NOTIFY_MIN_SECONDS:-30}
     depends_on:
       migrate: { condition: service_completed_successfully }
       redis: { condition: service_healthy }
@@ -124,9 +124,10 @@ services:
 
   agent:
     image: local/dealmind-agent:local
+    <<: [*host, *env-file]
     environment:
       NODE_ENV: development
-      LOG_LEVEL: info
+      LOG_LEVEL: ${LOG_LEVEL:-info}
       # psycopg URL (no Prisma ?schema= parameter) for the LangGraph checkpointer.
       DATABASE_URL: postgresql://${POSTGRES_USER:-dealmind}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-dealmind}
       CHECKPOINTER: postgres
@@ -137,6 +138,21 @@ services:
       LLM_PROVIDER: ${LLM_PROVIDER:-rules}
     depends_on:
       migrate: { condition: service_completed_successfully }
+    restart: unless-stopped
+
+  web:
+    image: local/dealmind-web:local
+    <<: *env-file
+    ports: ["127.0.0.1:3100:3000"]
+    tmpfs: ["/tmp:size=64m", "/app/apps/web/.next/cache:size=128m,uid=1000,gid=1000"]
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      HOSTNAME: 0.0.0.0
+      API_INTERNAL_URL: http://api:4000
+      TRUSTED_PROXY_COUNT: "0"
+    depends_on:
+      api: { condition: service_healthy }
     restart: unless-stopped
 
 volumes:

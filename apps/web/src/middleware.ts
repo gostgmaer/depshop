@@ -1,5 +1,5 @@
 import { type NextRequest, NextResponse } from "next/server";
-import { contentSecurityPolicy } from "@/lib/csp";
+import { contentSecurityPolicy, isLoopbackHost } from "@/lib/csp";
 import { isPrivatePath } from "@/lib/seo";
 
 /**
@@ -12,7 +12,11 @@ import { isPrivatePath } from "@/lib/seo";
  */
 export function middleware(request: NextRequest) {
   const nonce = btoa(crypto.randomUUID());
-  const csp = contentSecurityPolicy(nonce, process.env.NODE_ENV !== "production");
+  const dev = process.env.NODE_ENV !== "production";
+  // The Host header is what the browser asked for (behind Traefik: the public domain);
+  // nextUrl reflects the server's bind address in the standalone build.
+  const host = (request.headers.get("host") ?? request.nextUrl.host).replace(/:\d+$/, "");
+  const csp = contentSecurityPolicy(nonce, dev, !dev && !isLoopbackHost(host));
   const headers = new Headers(request.headers);
   headers.set("x-pathname", request.nextUrl.pathname);
   headers.set("x-nonce", nonce);

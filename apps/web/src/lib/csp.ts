@@ -5,7 +5,16 @@
  * Styles allow inline (Tailwind/Radix/Recharts set style attributes).
  * Product images come from marketplace CDNs, so images allow any https host.
  */
-export function contentSecurityPolicy(nonce: string, dev: boolean): string {
+/**
+ * `upgradeInsecure` is off in development and when the page is served from this machine
+ * (http://localhost in the local Docker stack): browsers such as Safari would otherwise
+ * rewrite every asset to https://localhost, which nothing serves. Real domains always get it.
+ */
+export function contentSecurityPolicy(
+  nonce: string,
+  dev: boolean,
+  upgradeInsecure: boolean = !dev,
+): string {
   const directives: Record<string, string[]> = {
     "default-src": ["'self'"],
     "script-src": [
@@ -30,10 +39,15 @@ export function contentSecurityPolicy(nonce: string, dev: boolean): string {
   const policy = Object.entries(directives)
     .map(([k, v]) => `${k} ${v.join(" ")}`)
     .join("; ");
-  return dev ? policy : `${policy}; upgrade-insecure-requests`;
+  return upgradeInsecure ? `${policy}; upgrade-insecure-requests` : policy;
 }
 
 /** Static hardening headers for every response (see next.config.ts). */
+/** True for a request served from this machine (never a production domain). */
+export function isLoopbackHost(hostname: string): boolean {
+  return hostname === "localhost" || hostname === "127.0.0.1" || hostname === "[::1]" || hostname === "::1";
+}
+
 export const SECURITY_HEADERS = [
   { key: "X-Frame-Options", value: "DENY" },
   { key: "X-Content-Type-Options", value: "nosniff" },

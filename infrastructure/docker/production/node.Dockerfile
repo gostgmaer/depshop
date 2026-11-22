@@ -19,7 +19,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends openssl ca-cert
   && rm -rf /var/lib/apt/lists/*
 RUN corepack enable && corepack prepare pnpm@10.33.2 --activate
 WORKDIR /repo
-ENV CI=1 NEXT_TELEMETRY_DISABLED=1
+# Retry flaky registry downloads (build stage only; nothing here reaches the runtime image).
+ENV CI=1 NEXT_TELEMETRY_DISABLED=1 npm_config_fetch_retries=15 npm_config_fetch_retry_mintimeout=1000 \
+    npm_config_fetch_retry_maxtimeout=8000 npm_config_network_concurrency=4
 COPY . .
 RUN pnpm install --frozen-lockfile
 RUN pnpm turbo run build --filter=@dealmind/api... --filter=@dealmind/worker...

@@ -27,7 +27,11 @@
     "db:status": "pnpm --filter @dealmind/db migrate:status",
     "db:studio": "pnpm --filter @dealmind/db studio",
     "test:db": "turbo run test:db",
-    "notifications:vapid": "pnpm --filter @dealmind/notifications vapid"
+    "notifications:vapid": "pnpm --filter @dealmind/notifications vapid",
+    "local:deploy": "bash scripts/local/deploy.sh",
+    "local:status": "bash scripts/local/deploy.sh status",
+    "local:logs": "bash scripts/local/deploy.sh logs",
+    "local:stop": "bash scripts/local/deploy.sh stop"
   },
   "devDependencies": {
     "@eslint/js": "^9.17.0",

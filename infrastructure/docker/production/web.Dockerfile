@@ -12,7 +12,9 @@ ARG NODE_IMAGE=node:22.23.5-bookworm-slim@sha256:e9f565d32859f0cbfb52125eafe8be3
 FROM ${NODE_IMAGE} AS build
 RUN corepack enable && corepack prepare pnpm@10.33.2 --activate
 WORKDIR /repo
-ENV CI=1 NEXT_TELEMETRY_DISABLED=1
+# Retry flaky registry downloads (build stage only; nothing here reaches the runtime image).
+ENV CI=1 NEXT_TELEMETRY_DISABLED=1 npm_config_fetch_retries=15 npm_config_fetch_retry_mintimeout=1000 \
+    npm_config_fetch_retry_maxtimeout=8000 npm_config_network_concurrency=4
 COPY . .
 RUN pnpm install --frozen-lockfile
 RUN pnpm turbo run build --filter=@dealmind/web...
