@@ -464,7 +464,8 @@ export const sourceView = z.object({
   available: z.boolean(),
   health: z.enum(["UNKNOWN", "HEALTHY", "DEGRADED", "DOWN"]),
   lastHealthCheckAt: iso.nullable(),
-  lastHealthError: z.string().nullable(),
+  // The last health-check error text is operator information (it can name settings or upstream
+  // errors), so it is not part of this public view; the admin console has its own.
   lastSuccessAt: iso.nullable(),
 });
 

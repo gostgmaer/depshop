@@ -28,7 +28,12 @@ import { renderWithQuery } from "./render";
 import { navigation } from "./setup";
 
 const server = { user: null as null | { id: string; email: string; name: string; role: string } };
-vi.mock("@/lib/server-session", () => ({ getServerUser: vi.fn(async () => server.user) }));
+vi.mock("@/lib/server-session", () => ({
+  getServerUser: vi.fn(async () => server.user),
+  getServerSession: vi.fn(async () =>
+    server.user ? { state: "user", user: server.user } : { state: "anonymous" },
+  ),
+}));
 vi.mock("next/headers", () => ({
   headers: vi.fn(async () => new Headers({ "x-pathname": "/admin/users" })),
 }));

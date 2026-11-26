@@ -147,6 +147,28 @@ describe("schema: user ownership", () => {
 });
 
 describe("schema: types and conventions", () => {
+  it("indexes every foreign key, so deleting a parent row never scans the child table", async () => {
+    // A foreign key with no index makes each delete of the referenced row scan the whole
+    // referencing table. These three reference small, rarely deleted tables.
+    const EXEMPT = new Set([
+      "PriceAlert.sourceId", // ShoppingSource rows are never deleted in normal operation
+      "AffiliatePayout.sourceId",
+      "CheckoutSession.planCode", // SubscriptionPlan has a handful of rows
+    ]);
+    const rows = await prisma.$queryRaw<{ tbl: string; col: string }[]>`
+      SELECT c.conrelid::regclass::text AS tbl, a.attname::text AS col
+      FROM pg_constraint c
+      JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = c.conkey[1]
+      WHERE c.contype = 'f' AND c.connamespace = 'public'::regnamespace
+        AND NOT EXISTS (
+          SELECT 1 FROM pg_index i WHERE i.indrelid = c.conrelid AND i.indkey[0] = c.conkey[1]
+        )`;
+    const missing = rows
+      .map((r) => `${r.tbl.replaceAll('"', "")}.${r.col}`)
+      .filter((k) => !EXEMPT.has(k));
+    expect(missing).toEqual([]);
+  });
+
   it("uses native uuid primary keys everywhere except natural-key tables", async () => {
     const rows = await prisma.$queryRaw<{ table_name: string; data_type: string }[]>`
       SELECT table_name, data_type FROM information_schema.columns

@@ -120,7 +120,7 @@ import { NotificationGateway } from "./modules/platform/notification-gateway.js"
 import { type HealthCheck, healthRoutes } from "./modules/health/health-routes.js";
 import { userRoutes } from "./modules/users/user-routes.js";
 import { UserService } from "./modules/users/user-service.js";
-import { GuestService } from "./modules/auth/guest-service.js";
+import { GuestService, RedisNewGuestLimiter } from "./modules/auth/guest-service.js";
 import { setupRoutes } from "./modules/setup/setup-routes.js";
 import { SetupService } from "./modules/setup/setup-service.js";
 import { authPlugin } from "./plugins/auth.js";
@@ -524,7 +524,17 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   );
   const alerts = new AlertService(prisma, entitlements);
 
-  const guests = new GuestService(prisma, env.SESSION_SECRET);
+  const guests = new GuestService(
+    prisma,
+    env.SESSION_SECRET,
+    new RedisNewGuestLimiter(
+      redis,
+      env.REDIS_KEY_PREFIX,
+      env.GUEST_IDENTITIES_PER_IP_PER_HOUR,
+      (err) =>
+        app.log.warn({ err: (err as Error).message }, "guest limit unavailable (failing open)"),
+    ),
+  );
   await app.register(authPlugin, { sessions, guests, cookies, secureCookies: env.COOKIE_SECURE });
   await app.register(healthRoutes, {
     // Critical: the API cannot serve users without these.

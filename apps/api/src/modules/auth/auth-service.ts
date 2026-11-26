@@ -93,6 +93,18 @@ export class AuthService {
     }
   }
 
+  /**
+   * Upstream (IAM) clean-up that must not fail the user's own action, but must leave a trace:
+   * a logout or revocation that silently fails leaves a live IAM session behind.
+   */
+  private async bestEffort(what: string, work: Promise<unknown>): Promise<void> {
+    try {
+      await work;
+    } catch (err) {
+      this.events?.log?.warn({ err: (err as Error).message }, `IAM clean-up failed: ${what}`);
+    }
+  }
+
   // ── Registration & login ────────────────────────────────────────────────
 
   /**
@@ -157,7 +169,7 @@ export class AuthService {
 
     const user = await this.upsertMirror(result.user, claims.isEmailVerified);
     if (user.status !== "ACTIVE") {
-      await this.iam.logout(result.accessToken).catch(() => undefined);
+      await this.bestEffort("logout", this.iam.logout(result.accessToken));
       throw AppError.forbidden("This account is suspended");
     }
 
@@ -223,7 +235,7 @@ export class AuthService {
   async logout(auth: AuthContext): Promise<void> {
     const accessToken = await this.sessions.getIamAccessToken(auth.sessionId).catch(() => null);
     await this.sessions.revoke(auth.sessionId);
-    if (accessToken) await this.iam.logout(accessToken).catch(() => undefined);
+    if (accessToken) await this.bestEffort("logout", this.iam.logout(accessToken));
   }
 
   // ── Account deletion (Phase 7.1, privacy) ─────────────────────────────
@@ -243,7 +255,7 @@ export class AuthService {
     }
     try {
       const r = await this.iam.login(email, password, client.ipAddress);
-      await this.iam.logout(r.accessToken).catch(() => undefined);
+      await this.bestEffort("logout", this.iam.logout(r.accessToken));
     } catch (err) {
       const e = iamFailure(err);
       if (e.status === 401 || e.status === 404) {
@@ -298,9 +310,11 @@ export class AuthService {
     const iamSessions = await this.sessions.revokeAllForUser(auth.userId);
     if (accessToken) {
       await Promise.all(
-        iamSessions.map((id) => this.iam.revokeSession(accessToken, id).catch(() => undefined)),
+        iamSessions.map((id) =>
+          this.bestEffort("revoke session", this.iam.revokeSession(accessToken, id)),
+        ),
       );
-      await this.iam.logout(accessToken).catch(() => undefined);
+      await this.bestEffort("logout", this.iam.logout(accessToken));
     }
     await this.prisma.$transaction(async (tx) => {
       await tx.billingEvent.updateMany({ where: { userId: auth.userId }, data: { userId: null } });
@@ -406,7 +420,9 @@ export class AuthService {
     }
     const otherIamSessions = await this.sessions.revokeAllForUser(auth.userId, auth.sessionId);
     await Promise.all(
-      otherIamSessions.map((id) => this.iam.revokeSession(accessToken, id).catch(() => undefined)),
+      otherIamSessions.map((id) =>
+        this.bestEffort("revoke session", this.iam.revokeSession(accessToken, id)),
+      ),
     );
     const rotated = await this.sessions.rotate(auth.sessionId, auth.userId, client);
     const auditId = await recordAudit(this.prisma, {
@@ -425,7 +441,7 @@ export class AuthService {
     const { revoked, iamSessionId } = await this.sessions.revokeOwned(auth.userId, sessionId);
     if (!revoked) throw AppError.notFound("Session");
     if (accessToken && iamSessionId) {
-      await this.iam.revokeSession(accessToken, iamSessionId).catch(() => undefined);
+      await this.bestEffort("revoke session", this.iam.revokeSession(accessToken, iamSessionId));
     }
   }
 }

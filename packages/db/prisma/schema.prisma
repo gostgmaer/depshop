@@ -521,6 +521,7 @@ model ProductMatchReview {
 
   @@unique([sourceId, externalId])
   @@index([status, createdAt])
+  @@index([candidateProductId])
 }
 
 enum MatchConfidence {
@@ -670,6 +671,7 @@ model SearchSourceRun {
 
   @@unique([searchId, sourceId])
   @@index([userId])
+  @@index([sourceId])
 }
 
 model SearchResult {
@@ -791,6 +793,8 @@ model AlertEvaluation {
   @@index([userId, evaluatedAt(sort: Desc)])
   @@index([alertId, evaluatedAt(sort: Desc)])
   @@index([evaluatedAt])
+  @@index([checkId])
+  @@index([offerId])
 }
 
 model PriceAlert {
@@ -1266,6 +1270,7 @@ model AffiliateConversion {
 
   @@unique([sourceId, externalOrderRef])
   @@index([clickId])
+  @@index([payoutId])
   @@index([status, reportedAt])
 }
 

@@ -7,6 +7,7 @@ import { createSearchInput } from "@dealmind/shared";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type * as Queries from "@/hooks/queries";
 import { SearchView } from "@/app/(shop)/search/[id]/search-view";
 import { compareRelations, parseCompareItems } from "@/components/compare/multi-compare";
 import { AiSearchBar, buildSuggestions } from "@/components/search/ai-search-bar";
@@ -93,7 +94,7 @@ const page = <T,>(items: T[]) => ({
 
 // These suites test the live search bar: the deal policy says live search is on.
 vi.mock("@/hooks/queries", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/hooks/queries")>()),
+  ...(await importOriginal<typeof Queries>()),
   useDealPolicy: () => ({ data: { minDiscountPercent: 20, liveSearch: true } }),
 }));
 

@@ -528,7 +528,6 @@ describe("sources (connector status)", () => {
     expect(bySlug).toMatchObject({
       connectorStatus: "FAILED",
       available: false,
-      lastHealthError: "Circuit open after repeated failures",
       tuning: { timeoutMs: 8000, rateLimitPerMinute: 60, maxRetries: 2, cacheTtlSeconds: 300 },
       metrics: {
         requests: 1,
@@ -538,6 +537,12 @@ describe("sources (connector status)", () => {
         lastErrorCategory: "TIMEOUT",
       },
     });
+    // Operator-only text (the failing health check's error) is not part of the public view,
+    // in the detail or in the list.
+    expect(bySlug).not.toHaveProperty("lastHealthError");
+    const list = await data<Json[]>("/api/v1/sources/");
+    for (const row of list) expect(row).not.toHaveProperty("lastHealthError");
+    expect(JSON.stringify(list)).not.toContain("Circuit open");
     const byId = await data<Json>(`/api/v1/sources/${String(bySlug.id)}`);
     expect(byId).toEqual(bySlug);
     const raw = JSON.stringify(byId).toLowerCase();

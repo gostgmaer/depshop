@@ -90,6 +90,7 @@ services:
   traefik:
     <<: [*restart, *logging]
     image: traefik:v3.6.25
+    security_opt: ["no-new-privileges:true"]
     command:
       - --global.checknewversion=false
       - --global.sendanonymoususage=false
@@ -157,6 +158,7 @@ services:
   postgres:
     <<: [*restart, *logging]
     image: pgvector/pgvector:0.8.0-pg17
+    security_opt: ["no-new-privileges:true"]
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-dealmind}
       POSTGRES_USER: ${POSTGRES_USER:-dealmind_owner}
@@ -195,6 +197,7 @@ services:
   redis:
     <<: [*restart, *logging]
     image: redis:7.4.2-alpine
+    security_opt: ["no-new-privileges:true"]
     # Password + command restrictions (no FLUSH*/CONFIG/MODULE/DEBUG for clients) as an
     # ACL include written at start: not on redis-server's command line (`ps`/inspect).
     entrypoint:
@@ -246,6 +249,7 @@ services:
       # First-run admin setup token (optional; generated and logged when unset). See docs/ADMIN.md.
       ADMIN_SETUP_TOKEN: ${ADMIN_SETUP_TOKEN:-}
       LIVE_SEARCH_ENABLED: ${LIVE_SEARCH_ENABLED:-false}
+      GUEST_IDENTITIES_PER_IP_PER_HOUR: ${GUEST_IDENTITIES_PER_IP_PER_HOUR:-60}
       TOKEN_ENCRYPTION_KEY: ${TOKEN_ENCRYPTION_KEY:?TOKEN_ENCRYPTION_KEY}
       COOKIE_SECURE: "true"
       API_DOCS_ENABLED: "false"

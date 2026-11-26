@@ -125,6 +125,13 @@ const envSchema = z
      * through the stored deals, and the stores are contacted only by the deals feed.
      */
     LIVE_SEARCH_ENABLED: z.enum(["true", "false"]).default("false"),
+    /**
+     * New guest identities (visitors searching without an account) one network address may
+     * create per hour; 0 = no limit. Each guest has its own daily search allowance, so this
+     * bounds what a script that discards its cookie can use. Shared networks (a campus, a
+     * mobile carrier) count as one address: raise it if real visitors are refused.
+     */
+    GUEST_IDENTITIES_PER_IP_PER_HOUR: z.coerce.number().int().min(0).max(100_000).default(60),
     /** Free launch offer: every account gets this plan at no cost (empty = normal billing). */
     LAUNCH_FREE_PLAN: z.preprocess(
       (v) => (v === "" ? undefined : v),

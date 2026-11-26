@@ -5,6 +5,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type * as Queries from "@/hooks/queries";
 import { PriceAlertForm } from "@/components/alerts/price-alert-form";
 import { SourceStatusCard, TrendingDeals } from "@/components/dashboard/widgets";
 import { SidebarNav } from "@/components/navigation/sidebar-nav";
@@ -27,7 +28,7 @@ import { navigation } from "./setup";
 
 // These suites test the live search bar: the deal policy says live search is on.
 vi.mock("@/hooks/queries", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/hooks/queries")>()),
+  ...(await importOriginal<typeof Queries>()),
   useDealPolicy: () => ({ data: { minDiscountPercent: 20, liveSearch: true } }),
 }));
 

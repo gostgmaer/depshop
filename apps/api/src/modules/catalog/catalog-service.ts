@@ -738,7 +738,6 @@ export class CatalogService {
     isSample: true,
     health: true,
     lastHealthCheckAt: true,
-    lastHealthError: true,
     lastSuccessAt: true,
   } as const;
 

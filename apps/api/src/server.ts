@@ -42,6 +42,16 @@ const shutdown = async (signal: string): Promise<void> => {
 process.once("SIGINT", () => void shutdown("SIGINT"));
 process.once("SIGTERM", () => void shutdown("SIGTERM"));
 
+// An error nobody handled leaves the process in an unknown state. Record it as a structured log
+// entry (not a bare stack on stderr) and exit, so the supervisor restarts a clean process.
+for (const event of ["unhandledRejection", "uncaughtException"] as const) {
+  process.on(event, (reason: unknown) => {
+    const err = reason instanceof Error ? reason : new Error(String(reason));
+    app.log.fatal({ err, event }, "unhandled error; exiting");
+    process.exit(1);
+  });
+}
+
 try {
   await app.listen({ host: env.HOST, port: env.PORT });
 } catch (err) {

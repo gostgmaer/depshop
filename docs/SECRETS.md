@@ -193,7 +193,7 @@ Rotating the VAPID pair drops every existing push subscription.
 
 ## 13. Tuning (all have working defaults)
 
-**Deals:** `DEAL_MIN_DISCOUNT_PERCENT` (api, worker; default 20, must match), `LIVE_SEARCH_ENABLED` (api; default `false` = shoppers search stored deals), `DEALS_FEED_ENABLED` / `DEALS_FEED_INTERVAL_MINUTES` (worker; default `true` / 60). See `CATALOG.md` "Deals".
+**Deals:** `DEAL_MIN_DISCOUNT_PERCENT` (api, worker; default 20, must match), `LIVE_SEARCH_ENABLED` (api; default `false` = shoppers search stored deals), `GUEST_IDENTITIES_PER_IP_PER_HOUR` (api; default 60, `0` = no limit: new guest identities one network address may create per hour; raise it if real visitors on a shared network are refused), `DEALS_FEED_ENABLED` / `DEALS_FEED_INTERVAL_MINUTES` (worker; default `true` / 60). See `CATALOG.md` "Deals".
 
 `WORKER_CONCURRENCY`, `NOTIFICATION_CONCURRENCY`, `PRICE_TRACKING_CONCURRENCY`,
 `TRACKING_ENABLED`, `TRACKING_SOURCE_SHARE`, `TRACKING_MAX_QUEUED`, `AGENT_TIMEOUT_SECONDS`,

@@ -111,7 +111,7 @@ export const authPlugin = fp<AuthPluginOptions>(
     };
     const ensureGuest: preHandlerAsyncHookHandler = async function (request, reply) {
       if (await resolveGuest(request)) return;
-      const { auth, token } = await guests.create();
+      const { auth, token } = await guests.create(request.ip);
       request.auth = auth;
       reply.setCookie(
         cookies.guest,
