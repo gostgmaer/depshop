@@ -18,6 +18,7 @@ deterministic services).
 
 from __future__ import annotations
 
+import asyncio
 import time
 from collections.abc import Awaitable, Callable
 from typing import Any, TypeVar
@@ -66,12 +67,14 @@ class ConfigurableLlm:
         fetch: ConfigFetcher,
         *,
         refresh_seconds: float = 60,
+        fetch_timeout_seconds: float = 5,
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
         self._default = default
         self._settings = settings
         self._fetch = fetch
         self._refresh_seconds = refresh_seconds
+        self._fetch_timeout = fetch_timeout_seconds
         self._clock = clock
         self._current: StructuredLlm = default
         self._key: str | None = None
@@ -91,9 +94,10 @@ class ConfigurableLlm:
             return
         self._next_refresh = now + self._refresh_seconds
         try:
-            body = await self._fetch()
+            # Runs inside a user's search: a slow internal API must not stall it.
+            body = await asyncio.wait_for(self._fetch(), timeout=self._fetch_timeout)
         except Exception as err:  # keep the last known configuration
-            log.warning("llm_config_unavailable", error=str(err)[:200])
+            log.warning("llm_config_unavailable", error=str(err)[:200] or type(err).__name__)
             return
         config = body.get("config")
         limit = bool(body.get("limitReached"))

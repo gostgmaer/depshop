@@ -444,6 +444,20 @@ if (env.DEALS_FEED_ENABLED === "true") {
     { every: env.DEALS_FEED_INTERVAL_MINUTES * 60_000 },
     { name: "sync", data: { task: "sync" } },
   );
+  // Sync once on start too: after downtime the stored offers are stale and the deals pages
+  // would stay empty until the next scheduled run. The job id is fixed per interval window
+  // (kept for that long), so restarts, crash loops or several workers add it at most once.
+  const intervalMs = env.DEALS_FEED_INTERVAL_MINUTES * 60_000;
+  const keepSeconds = Math.ceil(intervalMs / 1000);
+  await dealsQueue.add(
+    "sync",
+    { task: "sync" },
+    {
+      jobId: `deals-sync-start-${Math.floor(Date.now() / intervalMs)}`,
+      removeOnComplete: { age: keepSeconds },
+      removeOnFail: { age: keepSeconds },
+    },
+  );
 } else {
   await dealsQueue.removeJobScheduler("deals-sync");
   log.warn("deals feed disabled (DEALS_FEED_ENABLED=false)");

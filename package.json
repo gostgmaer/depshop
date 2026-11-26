@@ -26,7 +26,7 @@
     "db:migrate:dev": "pnpm --filter @dealmind/db migrate:dev",
     "db:status": "pnpm --filter @dealmind/db migrate:status",
     "db:studio": "pnpm --filter @dealmind/db studio",
-    "test:db": "turbo run test:db",
+    "test:db": "turbo run test:db --concurrency=1",
     "notifications:vapid": "pnpm --filter @dealmind/notifications vapid",
     "local:deploy": "bash scripts/local/deploy.sh",
     "local:status": "bash scripts/local/deploy.sh status",

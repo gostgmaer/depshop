@@ -9,7 +9,9 @@ from __future__ import annotations
 
 import json
 import re
+import unicodedata
 from dataclasses import dataclass
+from decimal import Decimal, InvalidOperation
 from typing import Any
 
 from pydantic import BaseModel, Field
@@ -51,6 +53,14 @@ class NarrationResult:
     rejected_reason: str | None = None
 
 
+def clean_untrusted(text: str, limit: int) -> str:
+    """Marketplace-supplied text (titles, seller names) as the model sees it: one line, no
+    control characters, bounded. Limits how much hostile text can reach the prompt; the prompt
+    also tells the model never to follow instructions inside it."""
+    one_line = "".join(" " if unicodedata.category(c).startswith("C") else c for c in text)
+    return " ".join(one_line.split())[:limit]
+
+
 def facts_for(deals: list[dict[str, Any]], status: str, source_runs: list[dict[str, Any]]) -> dict[str, Any]:
     top = []
     for d in deals[:5]:
@@ -60,8 +70,8 @@ def facts_for(deals: list[dict[str, Any]], status: str, source_runs: list[dict[s
         top.append(
             {
                 "rank": d["rank"],
-                "product": o["productName"],
-                "marketplace": o["sourceName"],
+                "product": clean_untrusted(str(o["productName"]), 120),
+                "marketplace": clean_untrusted(str(o["sourceName"]), 60),
                 "price": format_rupees(p["prices"]["deliveredPaise"]),
                 "mrp": format_rupees(dd["mrpPaise"]) if discounted else None,
                 "discount_vs_mrp": format_bp(dd["percentBp"]) if discounted else None,
@@ -105,22 +115,75 @@ def template_summary(facts: dict[str, Any], filter_note: str | None) -> str:
     return " ".join(parts)
 
 
-_MONEY_OR_PERCENT = re.compile(r"₹\s?[\d,]+(?:\.\d{1,2})?|\d+(?:\.\d+)?\s?%")
+# Amounts are grouped digits ("29,499"); a comma that ends a sentence is not part of the amount.
+_NUMBER = r"\d+(?:,\d+)*(?:\.\d+)?"
+_MONEY_OR_PERCENT = re.compile(rf"(₹)\s?({_NUMBER})|({_NUMBER})\s?(%)")
+_ANY_NUMBER = re.compile(_NUMBER)
+# A number with a unit is a specification ("12 GB", "6000 mAh"): facts about specifications
+# are never given to the model, so one may appear only if the facts contain it verbatim.
+_SPEC = re.compile(rf"({_NUMBER})\s?(gb|tb|mb|mah|mp|hz|ghz|inch|inches|ton|tons|kg|w|l|star|stars)\b", re.I)
+# Ways to write an amount or a discount without ₹ or %: the facts only ever use ₹ and %,
+# so a model that switches to words is not quoting them (and cannot be checked).
+_AMOUNT_WORDS = re.compile(r"\b(?:rs|inr|rupees?|lakhs?|crores?|percent|per\s?cent)\b", re.I)
+# Links, with or without a scheme, and markdown / HTML link syntax. A name followed by a
+# path ("shop.example/deal") is a link whatever its ending.
+_LINK = re.compile(
+    r"https?://|www\.|\]\(|<\s*a\b|\b[a-z0-9-]+\.[a-z]{2,}/"
+    r"|\b[a-z0-9-]+\.(?:com|in|co|net|org|io|shop|store|xyz|app|link|ly|online|site|example|dev|me|ai"
+    r"|info|biz|cc|tk|ru|cn|pro|click|top|club)\b",
+    re.I,
+)
 
 
-def _allowed_tokens(facts: dict[str, Any]) -> set[str]:
-    blob = json.dumps(facts, ensure_ascii=False)
-    return {re.sub(r"\s", "", m) for m in _MONEY_OR_PERCENT.findall(blob)}
+def _normalise_number(token: str) -> str:
+    """'29,499' / '29499.0' / Devanagari digits -> one canonical form for comparison."""
+    ascii_digits = "".join(str(unicodedata.digit(c)) if c.isdigit() else c for c in token)
+    try:
+        return format(Decimal(ascii_digits.replace(",", "")).normalize(), "f")
+    except InvalidOperation:
+        return ascii_digits
+
+
+def _figures(text: str) -> list[tuple[str, str, str]]:
+    """(symbol, canonical value, as written) for every ₹ amount and percentage in the text.
+    Compared by value, so '₹23999' and '20.0%' equal '₹23,999' and '20%'."""
+    out: list[tuple[str, str, str]] = []
+    for m in _MONEY_OR_PERCENT.finditer(text):
+        symbol = m.group(1) or m.group(4)
+        number = m.group(2) or m.group(3)
+        out.append((symbol, _normalise_number(number), m.group(0).strip()))
+    return out
+
+
+def _specs(text: str) -> set[str]:
+    return {f"{_normalise_number(n)}{u.lower()}" for n, u in _SPEC.findall(text)}
 
 
 def validate_narration(text: str, facts: dict[str, Any]) -> str | None:
-    """Returns a rejection reason, or None when the text only uses given facts."""
-    if re.search(r"https?://|www\.", text, re.I):
+    """Returns a rejection reason, or None when the text only uses given facts.
+
+    Fails closed: anything that cannot be checked against the facts (a figure written in
+    words, a specification, a bare number the facts do not contain, a link) sends the caller
+    back to the deterministic template, which is always correct.
+    """
+    if _LINK.search(text):
         return "contains a URL"
-    allowed = _allowed_tokens(facts)
-    for token in _MONEY_OR_PERCENT.findall(text):
-        if re.sub(r"\s", "", token) not in allowed:
-            return f"unsupported figure {token!r}"
+    blob = json.dumps(facts, ensure_ascii=False)
+    allowed_figures = {(s, v) for s, v, _ in _figures(blob)}
+    for symbol, value, written in _figures(text):
+        if (symbol, value) not in allowed_figures:
+            return f"unsupported figure {written!r}"
+    word = _AMOUNT_WORDS.search(text)
+    if word:
+        return f"figure written in words {word.group(0)!r}"
+    allowed_specs = _specs(blob)
+    for number, unit in _SPEC.findall(text):
+        if f"{_normalise_number(number)}{unit.lower()}" not in allowed_specs:
+            return f"unsupported specification {number + ' ' + unit!r}"
+    allowed_numbers = {_normalise_number(m) for m in _ANY_NUMBER.findall(blob)}
+    for token in _ANY_NUMBER.findall(text):
+        if _normalise_number(token) not in allowed_numbers:
+            return f"unsupported number {token!r}"
     return None
 
 

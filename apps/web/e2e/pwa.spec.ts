@@ -30,6 +30,11 @@ const cachedPaths = (page: Page) =>
     return out;
   });
 
+/** Waits until the service worker has stored the offline page, so going offline is safe. */
+async function offlinePageCached(page: Page) {
+  await expect.poll(async () => (await cachedPaths(page)).includes("/offline")).toBe(true);
+}
+
 /** PNG width/height from the IHDR chunk. */
 function pngSize(buf: Buffer) {
   return { width: buf.readUInt32BE(16), height: buf.readUInt32BE(20) };
@@ -115,6 +120,7 @@ test("offline: a page load shows the offline page, and live data is never claime
 }) => {
   await signIn(page);
   await controlled(page);
+  await offlinePageCached(page);
   await context.setOffline(true);
   await page.goto("/watchlists").catch(() => undefined);
   await expect(page.getByRole("heading", { name: "You're offline" })).toBeVisible();
@@ -142,6 +148,7 @@ test("after sign-out, a previously viewed private page is never served from a ca
   await page.goto("/watchlists");
   await expect(page).toHaveURL(/\/login/);
   // Offline: the offline page, not the watchlist the previous user saw.
+  await offlinePageCached(page);
   await context.setOffline(true);
   await page.goto("/watchlists").catch(() => undefined);
   await expect(page.getByRole("heading", { name: "You're offline" })).toBeVisible();

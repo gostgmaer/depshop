@@ -96,16 +96,16 @@ describe("deals feed sync", () => {
   it("never fetches a store that isn't ACTIVE", async () => {
     const [first, ...rest] = MOCK_SOURCES;
     await prisma.shoppingSource.update({
-      where: { slug: first!.slug },
+      where: { slug: first.slug },
       data: { status: "DISABLED" },
     });
     const r = await syncDeals(deps());
-    expect(r.sources.find((s) => s.slug === first!.slug)).toMatchObject({
+    expect(r.sources.find((s) => s.slug === first.slug)).toMatchObject({
       status: "SKIPPED",
       reason: "SOURCE_NOT_ACTIVE",
     });
     const disabled = await prisma.shoppingSource.findUniqueOrThrow({
-      where: { slug: first!.slug },
+      where: { slug: first.slug },
     });
     expect(await prisma.productOffer.count({ where: { sourceId: disabled.id } })).toBe(0);
     expect(rest.length).toBeGreaterThan(0);

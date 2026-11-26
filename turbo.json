@@ -31,5 +31,5 @@
       "dependsOn": ["^build", "generate"]
     }
   },
-  "globalPassThroughEnv": ["DATABASE_URL", "TEST_DATABASE_URL"]
+  "globalPassThroughEnv": ["DATABASE_URL", "TEST_DATABASE_URL", "REDIS_URL"]
 }

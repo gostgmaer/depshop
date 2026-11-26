@@ -89,7 +89,9 @@ pnpm lint
 pnpm test
 pnpm build
 pnpm check      # all of the above (no Docker needed)
-pnpm test:db    # database integration tests (needs `pnpm infra:up`)
+pnpm test:db    # database integration tests, one package at a time (needs PostgreSQL + Redis:
+                # `pnpm infra:up`, or export DATABASE_URL / REDIS_URL to point at any instance;
+                # they use a separate *_test database and never touch your data)
 pnpm --filter @dealmind/api test:contract   # live contract test against the shared IAM
 ```
 

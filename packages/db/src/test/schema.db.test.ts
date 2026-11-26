@@ -71,6 +71,7 @@ describe("schema: no multi-tenancy", () => {
         "Notification",
         "NotificationDelivery",
         "PlatformSetting",
+        "PlatformSetup",
         "PriceCheck",
         "PriceAlert",
         "PriceSnapshot",
@@ -150,8 +151,10 @@ describe("schema: types and conventions", () => {
     const rows = await prisma.$queryRaw<{ table_name: string; data_type: string }[]>`
       SELECT table_name, data_type FROM information_schema.columns
       WHERE table_schema = 'public' AND column_name = 'id' AND table_name <> '_prisma_migrations'`;
-    const nonUuid = rows.filter((r) => r.data_type !== "uuid");
+    // PlatformSetup is the one-row first-run table: its id is the constant 1.
+    const nonUuid = rows.filter((r) => r.data_type !== "uuid" && r.table_name !== "PlatformSetup");
     expect(nonUuid).toEqual([]);
+    expect(rows.find((r) => r.table_name === "PlatformSetup")?.data_type).toBe("integer");
     // SubscriptionPlan (code), PlatformSetting (key) and UsageCounter (user, metric, period) use natural keys.
     expect(rows).toHaveLength((await publicTables()).length - 3);
   });

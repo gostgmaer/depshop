@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import asyncio
 import random
+import re
 from typing import Any, TypeVar
 
 from langchain_core.language_models.chat_models import BaseChatModel
@@ -90,4 +91,7 @@ def _usage(raw: Any) -> LlmUsage:
 
 def _is_auth_error(err: BaseException | None) -> bool:
     text = f"{type(err).__name__} {err}".lower() if err else ""
-    return any(s in text for s in ("authentication", "permission", "api key", "unauthorized", "401", "403"))
+    if any(s in text for s in ("authentication", "permission", "api key", "unauthorized")):
+        return True
+    # Status codes only as whole numbers: "rate limit: 4031 tokens" is not an HTTP 403.
+    return re.search(r"(?<![\d.])40[13](?![\d.])", text) is not None
