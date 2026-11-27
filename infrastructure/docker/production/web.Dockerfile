@@ -16,7 +16,16 @@ WORKDIR /repo
 ENV CI=1 NEXT_TELEMETRY_DISABLED=1 npm_config_fetch_retries=15 npm_config_fetch_retry_mintimeout=1000 \
     npm_config_fetch_retry_maxtimeout=8000 npm_config_network_concurrency=4
 COPY . .
-RUN pnpm install --frozen-lockfile
+# Registry and engine downloads reset now and then inside Docker. Retrying here (same layer, so the
+# package store is kept) is quick; a failed layer would restart the whole download.
+# pnpm skips an optional platform package whose download failed; Next.js then tries to fetch its
+# SWC compiler during the build and fails far from the cause. Treat a missing one as a failed install.
+RUN for attempt in 1 2 3 4 5; do \
+      pnpm install --frozen-lockfile \
+        && ls -d node_modules/.pnpm/@next+swc-linux-x64-gnu@* >/dev/null \
+        && exit 0; \
+      echo "pnpm install incomplete (attempt $attempt of 5); retrying" >&2; sleep 10; \
+    done; exit 1
 RUN pnpm turbo run build --filter=@dealmind/web...
 
 FROM ${NODE_IMAGE} AS web

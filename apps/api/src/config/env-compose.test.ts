@@ -45,9 +45,12 @@ describe("production compose and API settings", () => {
     for (const key of KEYS) {
       const m = new RegExp(`^\\s+${key}: \\$\\{${key}:-([^}]+)\\}`, "m").exec(COMPOSE);
       const inCode = defaults[key];
-      if (!m || inCode === undefined) continue;
-      if (String(inCode) !== m[1])
-        different.push(`${key}: compose ${m[1]}, code ${String(inCode)}`);
+      // Only scalar settings have a one-line default to compare (lists and objects are skipped).
+      if (!m) continue;
+      if (typeof inCode !== "string" && typeof inCode !== "number" && typeof inCode !== "boolean")
+        continue;
+      const text = String(inCode);
+      if (text !== m[1]) different.push(`${key}: compose ${m[1]}, code ${text}`);
     }
     expect(different).toEqual([]);
   });
