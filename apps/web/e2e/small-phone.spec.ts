@@ -33,6 +33,8 @@ const ADMIN_PAGES = [
   "/admin/analytics",
 ];
 
+const WIDE_FONT = '*{font-family:Verdana,"DejaVu Sans",sans-serif !important}';
+
 async function signIn(page: Page, email: string) {
   await page.goto("/login?next=%2Fdashboard");
   await page.getByLabel("Email").fill(email);
@@ -44,6 +46,9 @@ async function signIn(page: Page, email: string) {
 async function audit(page: Page, path: string) {
   await page.goto(path);
   await page.waitForLoadState("networkidle");
+  // Measure with a wide font: Linux (CI, many Android phones) falls back to fonts wider than
+  // the Windows/macOS ones, and a few pixels are enough to overflow a 360px screen.
+  await page.addStyleTag({ content: WIDE_FONT });
   return page.evaluate(() => {
     const de = document.documentElement;
     const overflow = de.scrollWidth - de.clientWidth;

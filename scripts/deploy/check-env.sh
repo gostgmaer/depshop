@@ -75,6 +75,23 @@ if [[ "$(env_get BILLING_PROVIDER)" == "easydev-payments" ]]; then
 fi
 [[ "$(env_get BILLING_PROVIDER)" != "sandbox" ]] || { log "BILLING_PROVIDER=sandbox is not allowed outside development"; problems=$((problems + 1)); }
 
+# Features that are silently off when unset: say so before the deploy, not after.
+vapid=0
+for v in VAPID_PUBLIC_KEY VAPID_PRIVATE_KEY VAPID_SUBJECT; do
+  if [[ -n "$(env_get "$v")" ]]; then vapid=$((vapid + 1)); fi
+done
+case "$vapid" in
+  0) log "WARNING: VAPID keys empty: browser push notifications are off (pnpm notifications:vapid)" ;;
+  3) ;;
+  *) log "set all of VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY and VAPID_SUBJECT, or none (the worker refuses a partial set)"; problems=$((problems + 1)) ;;
+esac
+unsubscribe="$(env_get NOTIFICATION_TOKEN_SECRET)"
+if [[ -z "$unsubscribe" ]]; then
+  log "WARNING: NOTIFICATION_TOKEN_SECRET empty: emails have no one-click unsubscribe (openssl rand -hex 32)"
+elif (( ${#unsubscribe} < 32 )); then
+  log "too short (< 32): NOTIFICATION_TOKEN_SECRET"; problems=$((problems + 1))
+fi
+
 # Launch gates that don't block staging but must be set for production.
 if [[ "$deploy_env" == "production" ]]; then
   for v in PRIVACY_OPERATOR_NAME PRIVACY_CONTACT_EMAIL; do

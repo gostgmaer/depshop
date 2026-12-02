@@ -14,7 +14,7 @@ const links = [
 export function SettingsNav() {
   const pathname = usePathname();
   return (
-    <nav aria-label="Settings" className="flex gap-1 md:flex-col">
+    <nav aria-label="Settings" className="flex flex-wrap gap-1 md:flex-col md:flex-nowrap">
       {links.map((l) => (
         <Link
           key={l.href}
